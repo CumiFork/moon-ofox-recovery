@@ -36,7 +36,8 @@ TARGET_NO_KERNEL := true
 TARGET_NO_KERNEL_OVERRIDE := true
 
 # Prebuilt DTB
-TARGET_PREBUILT_DTB := $(DEVICE_PATH)/prebuilt/dtb
+TARGET_PREBUILT_DTB := $(DEVICE_PATH)/prebuilt/dtb/dtb.dtb
+BOARD_PREBUILT_DTBIMAGE_DIR := $(DEVICE_PATH)/prebuilt/dtb
 BOARD_INCLUDE_DTB_IN_BOOTIMG := true
 
 # Partitions
