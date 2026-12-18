@@ -19,26 +19,97 @@ jobs:
     steps:
       - name: Free disk space on runner
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/share/swift
+          echo "=== Disk awal ==="
+          df -h
+          sudo systemctl stop docker docker.socket 2>/dev/null || true
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/share/swift \
+            /opt/hostedtoolcache \
+            /usr/local/.ghcup \
+            /usr/local/share/boost \
+            /usr/local/share/powershell \
+            /usr/local/share/chromium \
+            /usr/local/lib/node_modules \
+            /usr/local/julia* \
+            /usr/local/aws-cli \
+            /usr/local/aws-sam-cli \
+            /opt/microsoft \
+            /opt/az \
+            /opt/google/chrome \
+            /usr/share/miniconda \
+            /usr/share/gradle \
+            /usr/share/maven \
+            /usr/share/sbt \
+            /var/lib/docker \
+            /var/lib/containerd
           sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          echo "=== Disk setelah cleanup ==="
           df -h
 
-      - name: Setup 16GB Swap Space
+      - name: Setup Swap Space (adaptif)
         run: |
-          sudo fallocate -l 16G /swapfile2 || sudo dd if=/dev/zero of=/swapfile2 bs=1M count=16384
-          sudo chmod 600 /swapfile2
-          sudo mkswap /swapfile2
-          sudo swapon /swapfile2
           free -h
+          swapon --show || true
+
+          MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+          SWAP_MB=$(awk '/SwapTotal/ {print int($2/1024)}' /proc/meminfo)
+          ROOT_DEV=$(stat -c %d /)
+          MNT_DEV=$(stat -c %d /mnt 2>/dev/null || echo "$ROOT_DEV")
+          ROOT_FREE_GB=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
+          MNT_FREE_GB=$(df -BG --output=avail /mnt 2>/dev/null | tail -1 | tr -dc '0-9')
+          echo "MemTotal=${MEM_MB}MB, SwapTotal=${SWAP_MB}MB, /=${ROOT_FREE_GB}G free, /mnt=${MNT_FREE_GB}G free"
+
+          if [ "$SWAP_MB" -ge 10240 ]; then
+            echo "Swap bawaan sudah cukup, skip tambah swapfile."
+            exit 0
+          fi
+
+          TARGET_ADD_GB=8
+          if [ "$MEM_MB" -lt 10000 ]; then
+            TARGET_ADD_GB=12
+          fi
+
+          SWAP_FILE=""
+          if [ "$MNT_DEV" != "$ROOT_DEV" ] && [ "${MNT_FREE_GB:-0}" -ge $((TARGET_ADD_GB + 6)) ]; then
+            SWAP_FILE="/mnt/swapfile2"
+          elif [ "${ROOT_FREE_GB:-0}" -ge 65 ]; then
+            SWAP_FILE="/swapfile2"
+          elif [ "$MEM_MB" -lt 14000 ] && [ "${ROOT_FREE_GB:-0}" -ge 45 ]; then
+            TARGET_ADD_GB=6
+            SWAP_FILE="/swapfile2"
+          else
+            echo "Skip tambah swapfile agar ruang / (${ROOT_FREE_GB}G free) tetap aman untuk compile."
+            exit 0
+          fi
+
+          echo "Membuat swap ${TARGET_ADD_GB}G di $SWAP_FILE ..."
+          sudo fallocate -l "${TARGET_ADD_GB}G" "$SWAP_FILE" || {
+            sudo rm -f "$SWAP_FILE"
+            sudo dd if=/dev/zero of="$SWAP_FILE" bs=1M count=$((TARGET_ADD_GB * 1024))
+          }
+          sudo chmod 600 "$SWAP_FILE"
+          sudo mkswap "$SWAP_FILE"
+          sudo swapon "$SWAP_FILE"
+          free -h
+          swapon --show || true
+          df -h
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git-lfs repo python3 python-is-python3 bc bison build-essential \
+          sudo apt-get install -y --no-install-recommends \
+            git-lfs repo python3 python-is-python3 bc bison build-essential \
             ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick \
             lib32ncurses-dev lib32readline-dev lib32z1-dev libelf-dev lz4 \
             libncurses6 libncurses-dev libsdl1.2-dev libssl-dev libxml2-utils \
             lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev cpio
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          df -h
 
       - name: Checkout device tree repo
         uses: actions/checkout@v4
@@ -52,18 +123,27 @@ jobs:
           git config --global user.name "CumiFork"
           git config --global user.email "cumifork@users.noreply.github.com"
           repo init --depth=1 -u https://gitlab.com/OrangeFox/Manifest.git -b fox_${{ inputs.fox_branch }}
-          repo sync -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
+          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
+
+          echo "=== Sebelum hapus .repo ==="
+          du -sh ~/ofox/.repo ~/ofox 2>/dev/null || true
+          df -h
+          rm -rf ~/ofox/.repo
+          echo "=== Sesudah hapus .repo ==="
+          df -h
 
       - name: Copy moon device tree
         run: |
           mkdir -p ~/ofox/device/xiaomi
           cp -r moon-ofox-recovery/device/xiaomi/moon ~/ofox/device/xiaomi/moon
+          ls -la ~/ofox/device/xiaomi/moon/prebuilt/ ~/ofox/device/xiaomi/moon/prebuilt/dtb/
 
       - name: Compile OrangeFox (vendorbootimage)
         run: |
           cd ~/ofox
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
+          export USE_CCACHE=0
 
           MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
           if [ "$MEM_MB" -lt 10000 ]; then
@@ -71,19 +151,34 @@ jobs:
           else
             export GOMEMLIMIT=10GiB
           fi
+
+          ROOT_DEV=$(stat -c %d /)
+          MNT_DEV=$(stat -c %d /mnt 2>/dev/null || echo "$ROOT_DEV")
+          ROOT_FREE_GB=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
+          MNT_FREE_GB=$(df -BG --output=avail /mnt 2>/dev/null | tail -1 | tr -dc '0-9')
           echo "=== RUNNER: nproc=$(nproc), MemTotal=${MEM_MB}MB, GOMEMLIMIT=$GOMEMLIMIT ==="
+          echo "=== Disk sebelum compile: /=${ROOT_FREE_GB}G free, /mnt=${MNT_FREE_GB}G free ==="
           free -h
 
-          echo "=== DIAGNOSTIK kernel.mk & prebuilt ==="
-          echo "--- device/xiaomi/moon & prebuilt ---"
-          ls -la device/xiaomi/moon/ device/xiaomi/moon/prebuilt/ 2>/dev/null || true
-          echo "--- sm84xx-common & mondrian kernel flags ---"
-          grep -nE "KERNEL|DTB|PREBUILT|VINTF" device/xiaomi/sm84xx-common/BoardConfigCommon.mk device/xiaomi/mondrian/BoardConfig.mk 2>/dev/null || true
-          echo "--- vendor/twrp/build/tasks/kernel.mk (1-180) ---"
-          sed -n '1,180p' vendor/twrp/build/tasks/kernel.mk 2>/dev/null || true
-          echo "--- kernel.mk keyword refs ---"
-          grep -nE "NO_KERNEL|PREBUILT_KERNEL|BOARD_KERNEL_IMAGE_NAME" vendor/twrp/build/tasks/kernel.mk 2>/dev/null || true
-          echo "======================================"
+          if [ "$MNT_DEV" != "$ROOT_DEV" ] && [ "${MNT_FREE_GB:-0}" -gt "${ROOT_FREE_GB:-0}" ]; then
+            export OUT_DIR="/mnt/ofox-out"
+            sudo mkdir -p "$OUT_DIR"
+            sudo chown "$(id -u):$(id -g)" "$OUT_DIR"
+            echo "OUT_DIR diarahkan ke $OUT_DIR"
+          else
+            export OUT_DIR="$PWD/out"
+            echo "OUT_DIR tetap di $OUT_DIR"
+          fi
+
+          (
+            while true; do
+              sleep 300
+              echo "--- [DISK $(date -u +%H:%M:%S)] ---"
+              df -h / /mnt 2>/dev/null | awk 'NR==1 || $6=="/" || $6=="/mnt"'
+            done
+          ) &
+          WATCH_PID=$!
+          trap 'kill "$WATCH_PID" 2>/dev/null || true' EXIT
 
           set +e
           source build/envsetup.sh
@@ -94,13 +189,20 @@ jobs:
             echo "ERR: lunch ofox_moon gagal (exit $LUNCH_EC)"
             exit "$LUNCH_EC"
           fi
+
           mka -j$(nproc) adbd vendorbootimage
+
+          echo "=== Disk sesudah compile ==="
+          df -h / /mnt 2>/dev/null | awk 'NR==1 || $6=="/" || $6=="/mnt"'
+
+          mkdir -p ~/ofox-artifacts
+          cp -v "$OUT_DIR/target/product/moon/vendor_boot.img" ~/ofox-artifacts/
+          cp -v "$OUT_DIR/target/product/moon/"*.zip ~/ofox-artifacts/ 2>/dev/null || true
+          ls -lh ~/ofox-artifacts/
 
       - name: Upload vendor_boot / OrangeFox Artifact
         uses: actions/upload-artifact@v4
         with:
           name: OrangeFox-moon-${{ inputs.fox_branch }}
-          path: |
-            ~/ofox/out/target/product/moon/vendor_boot.img
-            ~/ofox/out/target/product/moon/*.zip
+          path: ~/ofox-artifacts/*
           retention-days: 7
