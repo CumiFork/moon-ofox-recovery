@@ -56,9 +56,16 @@ jobs:
           cd ~/ofox
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
+          set +e
           source build/envsetup.sh
           source device/xiaomi/moon/vendorsetup.sh
           lunch ofox_moon-eng
+          LUNCH_EC=$?
+          set -e
+          if [ "$LUNCH_EC" -ne 0 ]; then
+            echo "ERR: lunch ofox_moon-eng gagal (exit $LUNCH_EC)"
+            exit "$LUNCH_EC"
+          fi
           mka adbd vendorbootimage
 
       - name: Upload vendor_boot / OrangeFox Artifact
