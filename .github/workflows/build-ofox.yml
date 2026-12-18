@@ -59,7 +59,7 @@ jobs:
           set +e
           source build/envsetup.sh
           source device/xiaomi/moon/vendorsetup.sh
-          lunch ofox_moon-eng
+          lunch ofox_moon-bp1a-eng || lunch ofox_moon-ap2a-eng || lunch ofox_moon-eng
           LUNCH_EC=$?
           set -e
           if [ "$LUNCH_EC" -ne 0 ]; then
