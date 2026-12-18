@@ -23,6 +23,14 @@ jobs:
           sudo apt-get clean
           df -h
 
+      - name: Setup 16GB Swap Space
+        run: |
+          sudo fallocate -l 16G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=16384
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -56,6 +64,7 @@ jobs:
           cd ~/ofox
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
+          export GOMEMLIMIT=10GiB
           set +e
           source build/envsetup.sh
           source device/xiaomi/moon/vendorsetup.sh
@@ -66,7 +75,7 @@ jobs:
             echo "ERR: lunch ofox_moon-eng gagal (exit $LUNCH_EC)"
             exit "$LUNCH_EC"
           fi
-          mka adbd vendorbootimage
+          mka -j$(nproc) adbd vendorbootimage
 
       - name: Upload vendor_boot / OrangeFox Artifact
         uses: actions/upload-artifact@v4
