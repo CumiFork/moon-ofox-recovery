@@ -64,15 +64,43 @@ jobs:
           cd ~/ofox
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
-          export GOMEMLIMIT=10GiB
+
+          MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+          if [ "$MEM_MB" -lt 10000 ]; then
+            export GOMEMLIMIT=5GiB
+          else
+            export GOMEMLIMIT=10GiB
+          fi
+          echo "=== RUNNER: nproc=$(nproc), MemTotal=${MEM_MB}MB, GOMEMLIMIT=$GOMEMLIMIT ==="
+          free -h
+
+          echo "=== DIAGNOSTIK fox_16.0 ==="
+          ls -la vendor/ vendor/twrp/ vendor/twrp/config/ 2>/dev/null || true
+          echo "--- mondrian inherit-product ---"
+          grep -rn "inherit-product" device/xiaomi/mondrian/ device/xiaomi/sm84xx-common/ 2>/dev/null | head -n 40 || true
+          echo "--- mondrian mk ---"
+          head -n 60 device/xiaomi/mondrian/*.mk 2>/dev/null | head -n 120 || true
+          echo "--- CrashRecovery Android.bp (95-130) ---"
+          sed -n '95,130p' prebuilts/module_sdk/CrashRecovery/current/Android.bp 2>/dev/null || true
+          echo "--- service-crashrecovery refs ---"
+          grep -rn "service-crashrecovery" build/make/target/product/ vendor/ device/xiaomi/ 2>/dev/null | head -n 30 || true
+          echo "==========================="
+
+          # Tambah service-crashrecovery hanya jika belum ada di common.mk/base.mk
+          if ! grep -rq "service-crashrecovery" vendor/twrp/config/ build/make/target/product/base.mk build/make/target/product/core_64_bit.mk 2>/dev/null; then
+            echo "INFO: menambahkan com.android.crashrecovery:service-crashrecovery ke ofox_moon.mk"
+            printf '\nPRODUCT_APEX_SYSTEM_SERVER_JARS += com.android.crashrecovery:service-crashrecovery\n' >> ~/ofox/device/xiaomi/moon/ofox_moon.mk
+          else
+            echo "INFO: service-crashrecovery sudah ada di vendor/twrp/config atau base.mk"
+          fi
+
           set +e
           source build/envsetup.sh
-          source device/xiaomi/moon/vendorsetup.sh
           lunch ofox_moon-bp1a-eng || lunch ofox_moon-ap2a-eng || lunch ofox_moon-eng
           LUNCH_EC=$?
           set -e
           if [ "$LUNCH_EC" -ne 0 ]; then
-            echo "ERR: lunch ofox_moon-eng gagal (exit $LUNCH_EC)"
+            echo "ERR: lunch ofox_moon gagal (exit $LUNCH_EC)"
             exit "$LUNCH_EC"
           fi
           mka -j$(nproc) adbd vendorbootimage
