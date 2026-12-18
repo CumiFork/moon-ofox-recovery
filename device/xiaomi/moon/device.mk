@@ -18,3 +18,6 @@ PRODUCT_PACKAGES += \
 
 # Build vendor_boot image
 PRODUCT_BUILD_VENDOR_BOOT_IMAGE := true
+
+# Recovery-only build does not ship kernel image for VINTF check
+PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false

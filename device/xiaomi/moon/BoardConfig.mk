@@ -30,6 +30,11 @@ BOARD_MKBOOTIMG_ARGS += --ramdisk_offset $(BOARD_RAMDISK_OFFSET)
 BOARD_MKBOOTIMG_ARGS += --tags_offset $(BOARD_KERNEL_TAGS_OFFSET)
 BOARD_MKBOOTIMG_ARGS += --dtb_offset $(BOARD_DTB_OFFSET)
 
+# Kernel (recovery-only di vendor_boot; kernel ada di partisi boot)
+BOARD_KERNEL_IMAGE_NAME := Image.lz4
+TARGET_NO_KERNEL := true
+TARGET_NO_KERNEL_OVERRIDE := true
+
 # Prebuilt DTB
 TARGET_PREBUILT_DTB := $(DEVICE_PATH)/prebuilt/dtb
 BOARD_INCLUDE_DTB_IN_BOOTIMG := true

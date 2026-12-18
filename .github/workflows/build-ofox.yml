@@ -69,21 +69,21 @@ jobs:
           if [ "$MEM_MB" -lt 10000 ]; then
             export GOMEMLIMIT=5GiB
           else
-            export GOMEMLIMIT=13GiB
+            export GOMEMLIMIT=10GiB
           fi
           echo "=== RUNNER: nproc=$(nproc), MemTotal=${MEM_MB}MB, GOMEMLIMIT=$GOMEMLIMIT ==="
           free -h
 
-          echo "=== DIAGNOSTIK fsgen & twrp ==="
-          echo "--- vendor/twrp/config/common.mk ---"
-          cat vendor/twrp/config/common.mk 2>/dev/null || true
-          echo "--- fsgen super image partition check ---"
-          grep -rn -B 5 -A 20 "not a super image supported partition" build/soong/fsgen/ 2>/dev/null || true
-          echo "--- fsgen dlkm/partition refs ---"
-          grep -rn -C 5 "system_dlkm\|vendor_dlkm\|odm_dlkm" build/soong/fsgen/ 2>/dev/null | head -n 60 || true
-          echo "--- sm84xx-common super/fsgen flags ---"
-          grep -nE "SUPER_PARTITION|PARTITION_LIST|FSGEN|SOONG|DYNAMIC_PARTITIONS|mi_ext" device/xiaomi/sm84xx-common/BoardConfigCommon.mk device/xiaomi/mondrian/BoardConfig.mk 2>/dev/null || true
-          echo "================================="
+          echo "=== DIAGNOSTIK kernel.mk & prebuilt ==="
+          echo "--- device/xiaomi/moon & prebuilt ---"
+          ls -la device/xiaomi/moon/ device/xiaomi/moon/prebuilt/ 2>/dev/null || true
+          echo "--- sm84xx-common & mondrian kernel flags ---"
+          grep -nE "KERNEL|DTB|PREBUILT|VINTF" device/xiaomi/sm84xx-common/BoardConfigCommon.mk device/xiaomi/mondrian/BoardConfig.mk 2>/dev/null || true
+          echo "--- vendor/twrp/build/tasks/kernel.mk (1-180) ---"
+          sed -n '1,180p' vendor/twrp/build/tasks/kernel.mk 2>/dev/null || true
+          echo "--- kernel.mk keyword refs ---"
+          grep -nE "NO_KERNEL|PREBUILT_KERNEL|BOARD_KERNEL_IMAGE_NAME" vendor/twrp/build/tasks/kernel.mk 2>/dev/null || true
+          echo "======================================"
 
           set +e
           source build/envsetup.sh
