@@ -8,3 +8,6 @@ PRODUCT_NAME := ofox_moon
 PRODUCT_BRAND := Redmi
 PRODUCT_MODEL := 24040RN64Y
 PRODUCT_MANUFACTURER := Xiaomi
+
+PRODUCT_APEX_SYSTEM_SERVER_JARS += \
+    com.android.crashrecovery:service-crashrecovery

@@ -69,30 +69,21 @@ jobs:
           if [ "$MEM_MB" -lt 10000 ]; then
             export GOMEMLIMIT=5GiB
           else
-            export GOMEMLIMIT=10GiB
+            export GOMEMLIMIT=13GiB
           fi
           echo "=== RUNNER: nproc=$(nproc), MemTotal=${MEM_MB}MB, GOMEMLIMIT=$GOMEMLIMIT ==="
           free -h
 
-          echo "=== DIAGNOSTIK fox_16.0 ==="
-          ls -la vendor/ vendor/twrp/ vendor/twrp/config/ 2>/dev/null || true
-          echo "--- mondrian inherit-product ---"
-          grep -rn "inherit-product" device/xiaomi/mondrian/ device/xiaomi/sm84xx-common/ 2>/dev/null | head -n 40 || true
-          echo "--- mondrian mk ---"
-          head -n 60 device/xiaomi/mondrian/*.mk 2>/dev/null | head -n 120 || true
-          echo "--- CrashRecovery Android.bp (95-130) ---"
-          sed -n '95,130p' prebuilts/module_sdk/CrashRecovery/current/Android.bp 2>/dev/null || true
-          echo "--- service-crashrecovery refs ---"
-          grep -rn "service-crashrecovery" build/make/target/product/ vendor/ device/xiaomi/ 2>/dev/null | head -n 30 || true
-          echo "==========================="
-
-          # Tambah service-crashrecovery hanya jika belum ada di common.mk/base.mk
-          if ! grep -rq "service-crashrecovery" vendor/twrp/config/ build/make/target/product/base.mk build/make/target/product/core_64_bit.mk 2>/dev/null; then
-            echo "INFO: menambahkan com.android.crashrecovery:service-crashrecovery ke ofox_moon.mk"
-            printf '\nPRODUCT_APEX_SYSTEM_SERVER_JARS += com.android.crashrecovery:service-crashrecovery\n' >> ~/ofox/device/xiaomi/moon/ofox_moon.mk
-          else
-            echo "INFO: service-crashrecovery sudah ada di vendor/twrp/config atau base.mk"
-          fi
+          echo "=== DIAGNOSTIK fsgen & twrp ==="
+          echo "--- vendor/twrp/config/common.mk ---"
+          cat vendor/twrp/config/common.mk 2>/dev/null || true
+          echo "--- fsgen super image partition check ---"
+          grep -rn -B 5 -A 20 "not a super image supported partition" build/soong/fsgen/ 2>/dev/null || true
+          echo "--- fsgen dlkm/partition refs ---"
+          grep -rn -C 5 "system_dlkm\|vendor_dlkm\|odm_dlkm" build/soong/fsgen/ 2>/dev/null | head -n 60 || true
+          echo "--- sm84xx-common super/fsgen flags ---"
+          grep -nE "SUPER_PARTITION|PARTITION_LIST|FSGEN|SOONG|DYNAMIC_PARTITIONS|mi_ext" device/xiaomi/sm84xx-common/BoardConfigCommon.mk device/xiaomi/mondrian/BoardConfig.mk 2>/dev/null || true
+          echo "================================="
 
           set +e
           source build/envsetup.sh
