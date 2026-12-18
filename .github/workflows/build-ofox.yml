@@ -6,11 +6,11 @@ on:
       fox_branch:
         description: "Branch manifest OrangeFox"
         required: true
-        default: "12.1"
+        default: "16.0"
         type: choice
         options:
-          - "12.1"
-          - "14.1"
+          - "16.0"
+          - "16.0_experimental"
 
 jobs:
   build-ofox:
