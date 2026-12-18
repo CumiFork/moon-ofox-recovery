@@ -59,9 +59,6 @@ jobs:
           set +e
           source build/envsetup.sh
           source device/xiaomi/moon/vendorsetup.sh
-          echo "=== board_config.mk (1030-1080) ==="
-          sed -n "1030,1080p" build/make/core/board_config.mk || true
-          echo "==================================="
           lunch ofox_moon-bp1a-eng || lunch ofox_moon-ap2a-eng || lunch ofox_moon-eng
           LUNCH_EC=$?
           set -e
