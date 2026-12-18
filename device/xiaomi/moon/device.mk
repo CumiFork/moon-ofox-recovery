@@ -15,3 +15,6 @@ PRODUCT_PACKAGES += \
     fastbootd \
     android.hardware.boot@1.2-impl \
     android.hardware.boot@1.2-service
+
+# Build vendor_boot image
+PRODUCT_BUILD_VENDOR_BOOT_IMAGE := true
