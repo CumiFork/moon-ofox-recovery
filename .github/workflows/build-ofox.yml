@@ -1,0 +1,71 @@
+name: Build OrangeFox Recovery (moon)
+
+on:
+  workflow_dispatch:
+    inputs:
+      fox_branch:
+        description: "Branch manifest OrangeFox"
+        required: true
+        default: "12.1"
+        type: choice
+        options:
+          - "12.1"
+          - "14.1"
+
+jobs:
+  build-ofox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Free disk space on runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/share/swift
+          sudo apt-get clean
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git-lfs repo python3 python-is-python3 bc bison build-essential \
+            ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick \
+            lib32ncurses5-dev lib32readline-dev lib32z1-dev libelf-dev liblz4-tool \
+            libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils \
+            lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev cpio
+
+      - name: Checkout device tree repo
+        uses: actions/checkout@v4
+        with:
+          path: moon-ofox-recovery
+
+      - name: Sync OrangeFox source (${{ inputs.fox_branch }})
+        run: |
+          mkdir -p ~/ofox
+          cd ~/ofox
+          git config --global user.name "CumiFork"
+          git config --global user.email "cumifork@users.noreply.github.com"
+          repo init --depth=1 -u https://gitlab.com/OrangeFox/Manifest.git -b fox_${{ inputs.fox_branch }}
+          repo sync -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
+
+      - name: Copy moon device tree
+        run: |
+          mkdir -p ~/ofox/device/xiaomi
+          cp -r moon-ofox-recovery/device/xiaomi/moon ~/ofox/device/xiaomi/moon
+
+      - name: Compile OrangeFox (vendorbootimage)
+        run: |
+          cd ~/ofox
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export LC_ALL=C
+          source build/envsetup.sh
+          source device/xiaomi/moon/vendorsetup.sh
+          lunch ofox_moon-eng
+          mka adbd vendorbootimage
+
+      - name: Upload vendor_boot / OrangeFox Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrangeFox-moon-${{ inputs.fox_branch }}
+          path: |
+            ~/ofox/out/target/product/moon/vendor_boot.img
+            ~/ofox/out/target/product/moon/*.zip
+          retention-days: 7
