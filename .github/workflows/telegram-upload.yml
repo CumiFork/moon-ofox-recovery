@@ -1,0 +1,36 @@
+name: Upload Artifact to Telegram
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'ID Workflow Run yang sudah selesai'
+        required: true
+        default: '49780651977'
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Download artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p artifact_out
+          gh run download "${{ github.event.inputs.run_id }}" --repo "${{ github.repository }}" --dir artifact_out
+
+      - name: Upload to Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          FILE=$(find artifact_out -type f -name "*.zip" | head -n 1)
+          if [ -z "$FILE" ]; then
+            cd artifact_out && zip -r "../Moon-5.10.209-KSUN-B10-Perf-AK3.zip" . && cd ..
+            FILE="Moon-5.10.209-KSUN-B10-Perf-AK3.zip"
+          fi
+          curl -f -F document=@"$FILE" \
+            -F caption="Moon GKI 5.10.209 (Run #${{ github.event.inputs.run_id }})" \
+            "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument?chat_id=${CHAT_ID}"
