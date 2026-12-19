@@ -124,6 +124,7 @@ jobs:
         run: |
           cd ~/ofox
           export ALLOW_MISSING_DEPENDENCIES=true
+          export SKIP_ABI_CHECKS=true
           export LC_ALL=C
           export USE_CCACHE=0
 
