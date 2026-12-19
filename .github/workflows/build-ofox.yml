@@ -50,40 +50,22 @@ jobs:
           echo "=== Disk setelah cleanup ==="
           df -h
 
-      - name: Setup Swap Space (adaptif)
+      - name: Setup 16GB Swap Space
         run: |
           free -h
           swapon --show || true
-
-          MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
-          SWAP_MB=$(awk '/SwapTotal/ {print int($2/1024)}' /proc/meminfo)
           ROOT_DEV=$(stat -c %d /)
           MNT_DEV=$(stat -c %d /mnt 2>/dev/null || echo "$ROOT_DEV")
           ROOT_FREE_GB=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
           MNT_FREE_GB=$(df -BG --output=avail /mnt 2>/dev/null | tail -1 | tr -dc '0-9')
-          echo "MemTotal=${MEM_MB}MB, SwapTotal=${SWAP_MB}MB, /=${ROOT_FREE_GB}G free, /mnt=${MNT_FREE_GB}G free"
+          echo "Disk sebelum swap: /=${ROOT_FREE_GB}G free, /mnt=${MNT_FREE_GB}G free"
 
-          if [ "$SWAP_MB" -ge 10240 ]; then
-            echo "Swap bawaan sudah cukup, skip tambah swapfile."
-            exit 0
-          fi
-
-          TARGET_ADD_GB=8
-          if [ "$MEM_MB" -lt 10000 ]; then
-            TARGET_ADD_GB=12
-          fi
-
-          SWAP_FILE=""
-          if [ "$MNT_DEV" != "$ROOT_DEV" ] && [ "${MNT_FREE_GB:-0}" -ge $((TARGET_ADD_GB + 6)) ]; then
+          SWAP_FILE="/swapfile2"
+          TARGET_ADD_GB=16
+          if [ "$MNT_DEV" != "$ROOT_DEV" ] && [ "${MNT_FREE_GB:-0}" -ge 24 ]; then
             SWAP_FILE="/mnt/swapfile2"
-          elif [ "${ROOT_FREE_GB:-0}" -ge 65 ]; then
-            SWAP_FILE="/swapfile2"
-          elif [ "$MEM_MB" -lt 14000 ] && [ "${ROOT_FREE_GB:-0}" -ge 45 ]; then
-            TARGET_ADD_GB=6
-            SWAP_FILE="/swapfile2"
-          else
-            echo "Skip tambah swapfile agar ruang / (${ROOT_FREE_GB}G free) tetap aman untuk compile."
-            exit 0
+          elif [ "${ROOT_FREE_GB:-0}" -lt 55 ]; then
+            TARGET_ADD_GB=14
           fi
 
           echo "Membuat swap ${TARGET_ADD_GB}G di $SWAP_FILE ..."
@@ -146,10 +128,11 @@ jobs:
           export USE_CCACHE=0
 
           MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+          export GOGC=50
           if [ "$MEM_MB" -lt 10000 ]; then
             export GOMEMLIMIT=5GiB
           else
-            export GOMEMLIMIT=10GiB
+            export GOMEMLIMIT=9GiB
           fi
 
           ROOT_DEV=$(stat -c %d /)
